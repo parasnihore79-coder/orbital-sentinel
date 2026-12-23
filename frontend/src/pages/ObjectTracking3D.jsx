@@ -8,7 +8,14 @@ import {
   UrlTemplateImageryProvider,
   VerticalOrigin,
 } from "cesium";
-import { Entity, LabelGraphics, PointGraphics, PolylineGraphics, Viewer } from "resium";
+import {
+  Entity,
+  ImageryLayer,
+  LabelGraphics,
+  PointGraphics,
+  PolylineGraphics,
+  Viewer,
+} from "resium";
 import { AlertTriangle } from "lucide-react";
 import { api } from "../api";
 
@@ -22,7 +29,6 @@ export default function ObjectTracking3D({
 }) {
   const objects = catalog?.objects || [];
   const viewerRef = useRef(null);
-  const imageryLoadedRef = useRef(false);
   const [selectedId, setSelectedId] = useState(null);
   const [details, setDetails] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -30,6 +36,17 @@ export default function ObjectTracking3D({
   const [typeFilter, setTypeFilter] = useState("all");
   const [showLabels, setShowLabels] = useState(true);
   const [dayNightMode, setDayNightMode] = useState(false);
+
+  // Direct Esri World Imagery satellite tiles (created once)
+  const earthProvider = useMemo(
+    () =>
+      new UrlTemplateImageryProvider({
+        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        maximumLevel: 18,
+        credit: "Esri World Imagery",
+      }),
+    []
+  );
 
   const filteredObjects = useMemo(() => {
     if (typeFilter === "all") return objects;
@@ -71,7 +88,7 @@ export default function ObjectTracking3D({
     };
   }, [selectedId, mode]);
 
-  // High-contrast, bright realistic Earth configuration
+  // Configure globe lighting, atmosphere, and background safely
   useEffect(() => {
     const viewer = viewerRef.current?.cesiumElement;
     if (!viewer || viewer.isDestroyed()) return;
@@ -97,25 +114,7 @@ export default function ObjectTracking3D({
       scene.fog.enabled = false;
     }
 
-    // Continuous rendering so map tiles always show up immediately
     scene.requestRenderMode = false;
-
-    // Load Esri World Imagery directly (fast, sharp, reliable over HTTPS)
-    if (!imageryLoadedRef.current) {
-      viewer.imageryLayers.removeAll();
-
-      const satelliteProvider = new UrlTemplateImageryProvider({
-        url: "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-        maximumLevel: 18,
-        credit: "CartoDB",
-      });
-      const satLayer = viewer.imageryLayers.addImageryProvider(satelliteProvider);
-      satLayer.brightness = 1.12;
-      satLayer.contrast = 1.08;
-      satLayer.saturation = 1.15;
-
-      imageryLoadedRef.current = true;
-    }
   }, [dayNightMode]);
 
   const trajectoryPositions = useMemo(() => {
@@ -198,7 +197,9 @@ export default function ObjectTracking3D({
 
       {hasAlert && (
         <div
-          className={`banner ${topAlert.alert_status === "CRITICAL" ? "banner-error" : "banner-warn"}`}
+          className={`banner ${
+            topAlert.alert_status === "CRITICAL" ? "banner-error" : "banner-warn"
+          }`}
           style={{
             display: "flex",
             justifyContent: "space-between",
@@ -236,6 +237,12 @@ export default function ObjectTracking3D({
             infoBox={false}
             selectionIndicator={false}
           >
+            <ImageryLayer
+              imageryProvider={earthProvider}
+              brightness={1.15}
+              contrast={1.08}
+            />
+
             {filteredObjects.map((obj) => {
               const st = obj.current_state;
               const position = Cartesian3.fromDegrees(
@@ -256,7 +263,9 @@ export default function ObjectTracking3D({
                   <PointGraphics
                     pixelSize={isSelected ? 13 : 9}
                     color={pointColor}
-                    outlineColor={isSelected ? Color.WHITE : Color.fromCssColorString("#02050f")}
+                    outlineColor={
+                      isSelected ? Color.WHITE : Color.fromCssColorString("#02050f")
+                    }
                     outlineWidth={isSelected ? 2.5 : 1.5}
                     heightReference={HeightReference.NONE}
                   />
@@ -264,7 +273,9 @@ export default function ObjectTracking3D({
                     <LabelGraphics
                       text={obj.name}
                       font="600 12px Inter, sans-serif"
-                      fillColor={isSelected ? Color.WHITE : Color.fromCssColorString("#e2e8f0")}
+                      fillColor={
+                        isSelected ? Color.WHITE : Color.fromCssColorString("#e2e8f0")
+                      }
                       outlineColor={Color.fromCssColorString("#02050f")}
                       outlineWidth={3}
                       style={LabelStyle.FILL_AND_OUTLINE}
@@ -282,7 +293,9 @@ export default function ObjectTracking3D({
                 <PolylineGraphics
                   positions={trajectoryPositions}
                   width={2.5}
-                  material={Color.fromCssColorString(selectedObj.color || "#38bdf8").withAlpha(0.9)}
+                  material={Color.fromCssColorString(
+                    selectedObj.color || "#38bdf8"
+                  ).withAlpha(0.9)}
                 />
               </Entity>
             )}
@@ -395,7 +408,11 @@ export default function ObjectTracking3D({
             <div className="card-header">
               <span className="card-title">Object Telemetry</span>
               {selectedObj && (
-                <span className={`badge ${selectedObj.type === "debris" ? "badge-red" : "badge-blue"}`}>
+                <span
+                  className={`badge ${
+                    selectedObj.type === "debris" ? "badge-red" : "badge-blue"
+                  }`}
+                >
                   {selectedObj.type}
                 </span>
               )}
