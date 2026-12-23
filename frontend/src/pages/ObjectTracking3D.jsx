@@ -1,15 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArcGisMapServerImageryProvider,
   Cartesian2,
   Cartesian3,
   Color,
   HeightReference,
-  ImageryLayer,
   LabelStyle,
-  TileMapServiceImageryProvider,
+  UrlTemplateImageryProvider,
   VerticalOrigin,
-  buildModuleUrl,
 } from "cesium";
 import { Entity, LabelGraphics, PointGraphics, PolylineGraphics, Viewer } from "resium";
 import { AlertTriangle } from "lucide-react";
@@ -25,6 +22,7 @@ export default function ObjectTracking3D({
 }) {
   const objects = catalog?.objects || [];
   const viewerRef = useRef(null);
+  const imageryLoadedRef = useRef(false);
   const [selectedId, setSelectedId] = useState(null);
   const [details, setDetails] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -32,6 +30,7 @@ export default function ObjectTracking3D({
   const [typeFilter, setTypeFilter] = useState("all");
   const [showLabels, setShowLabels] = useState(true);
   const [dayNightMode, setDayNightMode] = useState(false);
+
   const filteredObjects = useMemo(() => {
     if (typeFilter === "all") return objects;
     return objects.filter((o) => o.type === typeFilter);
@@ -72,24 +71,24 @@ export default function ObjectTracking3D({
     };
   }, [selectedId, mode]);
 
-  // Configure clean, high-contrast Earth via useRef/useEffect (no invalid onMount prop)
+  // High-contrast, bright realistic Earth configuration
   useEffect(() => {
-    let cancelled = false;
     const viewer = viewerRef.current?.cesiumElement;
     if (!viewer || viewer.isDestroyed()) return;
 
     const scene = viewer.scene;
-    scene.backgroundColor = Color.fromCssColorString("#02050f");
-    scene.globe.baseColor = Color.fromCssColorString("#0b2a4a");
+    scene.backgroundColor = Color.fromCssColorString("#020617");
+    scene.globe.baseColor = Color.fromCssColorString("#0e3a66");
     scene.globe.showGroundAtmosphere = true;
     scene.globe.enableLighting = dayNightMode;
-    scene.globe.atmosphereSaturationShift = 0.14;
-    scene.globe.atmosphereBrightnessShift = 0.08;
+    scene.globe.atmosphereSaturationShift = 0.2;
+    scene.globe.atmosphereBrightnessShift = 0.15;
+
     if (scene.skyAtmosphere) {
       scene.skyAtmosphere.show = true;
       scene.skyAtmosphere.hueShift = -0.02;
-      scene.skyAtmosphere.saturationShift = 0.16;
-      scene.skyAtmosphere.brightnessShift = 0.12;
+      scene.skyAtmosphere.saturationShift = 0.22;
+      scene.skyAtmosphere.brightnessShift = 0.18;
     }
     if (scene.skyBox) {
       scene.skyBox.show = true;
@@ -97,47 +96,27 @@ export default function ObjectTracking3D({
     if (scene.fog) {
       scene.fog.enabled = false;
     }
-    scene.requestRenderMode = true;
-    scene.maximumRenderTimeChange = 0.5;
 
-    // Load offline NaturalEarthII base immediately, then upgrade to public ArcGIS imagery if online
-    if (viewer.imageryLayers.length === 0) {
-      let offlineLayer = null;
-      try {
-        offlineLayer = ImageryLayer.fromProviderAsync(
-          TileMapServiceImageryProvider.fromUrl(buildModuleUrl("Assets/Textures/NaturalEarthII"))
-        );
-        viewer.imageryLayers.add(offlineLayer);
-      } catch {
-        // leave default globe surface color
-      }
+    // Continuous rendering so map tiles always show up immediately
+    scene.requestRenderMode = false;
 
-      ArcGisMapServerImageryProvider.fromUrl(
-        "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"
-      )
-        .then((provider) => {
-          if (cancelled || viewer.isDestroyed()) return;
-          viewer.imageryLayers.addImageryProvider(provider);
-          if (offlineLayer) offlineLayer.show = false;
-          scene.requestRender();
-        })
-        .catch(() => {
-          // Offline mode safely stays on NaturalEarthII
-        });
+    // Load Esri World Imagery directly (fast, sharp, reliable over HTTPS)
+    if (!imageryLoadedRef.current) {
+      viewer.imageryLayers.removeAll();
+
+      const satelliteProvider = new UrlTemplateImageryProvider({
+        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        maximumLevel: 18,
+        credit: "Esri World Imagery",
+      });
+      const satLayer = viewer.imageryLayers.addImageryProvider(satelliteProvider);
+      satLayer.brightness = 1.12;
+      satLayer.contrast = 1.08;
+      satLayer.saturation = 1.15;
+
+      imageryLoadedRef.current = true;
     }
-
-    scene.requestRender();
-    return () => {
-      cancelled = true;
-    };
   }, [dayNightMode]);
-
-  useEffect(() => {
-    const viewer = viewerRef.current?.cesiumElement;
-    if (viewer && !viewer.isDestroyed() && viewer.scene) {
-      viewer.scene.requestRender();
-    }
-  }, [filteredObjects, details, showLabels, selectedId, groundStation, screening]);
 
   const trajectoryPositions = useMemo(() => {
     if (!details?.trajectory?.length) return [];
@@ -220,11 +199,18 @@ export default function ObjectTracking3D({
       {hasAlert && (
         <div
           className={`banner ${topAlert.alert_status === "CRITICAL" ? "banner-error" : "banner-warn"}`}
-          style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 12,
+            flexWrap: "wrap",
+          }}
         >
           <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <AlertTriangle size={16} />
-            <strong>{topAlert.alert_status} ALERT:</strong> {topAlert.primary_name} ↔ {topAlert.secondary_name} min separation {topAlert.min_distance_km} km
+            <strong>{topAlert.alert_status} ALERT:</strong> {topAlert.primary_name} ↔{" "}
+            {topAlert.secondary_name} min separation {topAlert.min_distance_km} km
           </span>
           <button type="button" className="btn btn-danger" onClick={onOpenSimulator}>
             Open Approach Illustration
