@@ -105,9 +105,9 @@ export default function ObjectTracking3D({
       viewer.imageryLayers.removeAll();
 
       const satelliteProvider = new UrlTemplateImageryProvider({
-        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        url: "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
         maximumLevel: 18,
-        credit: "Esri World Imagery",
+        credit: "CartoDB",
       });
       const satLayer = viewer.imageryLayers.addImageryProvider(satelliteProvider);
       satLayer.brightness = 1.12;
