@@ -31,8 +31,7 @@ export default function ObjectTracking3D({
   const [detailError, setDetailError] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [showLabels, setShowLabels] = useState(true);
-  const [dayNightMode, setDayNightMode] = useState(true);
-
+  const [dayNightMode, setDayNightMode] = useState(false);
   const filteredObjects = useMemo(() => {
     if (typeFilter === "all") return objects;
     return objects.filter((o) => o.type === typeFilter);
@@ -81,11 +80,11 @@ export default function ObjectTracking3D({
 
     const scene = viewer.scene;
     scene.backgroundColor = Color.fromCssColorString("#02050f");
+    scene.globe.baseColor = Color.fromCssColorString("#0b2a4a");
     scene.globe.showGroundAtmosphere = true;
     scene.globe.enableLighting = dayNightMode;
     scene.globe.atmosphereSaturationShift = 0.14;
     scene.globe.atmosphereBrightnessShift = 0.08;
-
     if (scene.skyAtmosphere) {
       scene.skyAtmosphere.show = true;
       scene.skyAtmosphere.hueShift = -0.02;
